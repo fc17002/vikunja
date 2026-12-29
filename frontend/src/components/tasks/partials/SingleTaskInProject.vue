@@ -154,11 +154,16 @@
 				<ChecklistSummary :task="task" />
 			</div>
 
-			<ProgressBar
+			<div
 				v-if="(task.percent_done ?? 0) > 0"
-				:value="(task.percent_done ?? 0) * 100"
-				is-small
-			/>
+				class="task-progress"
+			>
+				<ProgressBar
+					:value="(task.percent_done ?? 0) * 100"
+					is-small
+				/>
+				<span class="task-progress-value">{{ progressPercent }}%</span>
+			</div>
 
 			<ColorBubble
 				v-if="showProjectSeparately && projectColor !== '' && currentProject?.id !== task.project_id"
@@ -266,6 +271,7 @@ const emit = defineEmits<{
 }>()
 
 const task = computed(() => props.theTask)
+const progressPercent = computed(() => Math.round((task.value.percent_done ?? 0) * 100))
 
 const projectList = useProjects()
 const {setDone, isPending} = useTaskCompletion(useUpdateTaskMutation(true))
@@ -416,6 +422,45 @@ defineExpose({
 
 		flex: 1 0 50%;
 
+	}
+
+	.task-progress {
+		display: flex;
+		align-items: center;
+		flex: 3 1 auto;
+		min-inline-size: 6vw;
+		inline-size: 50px;
+		margin-block: 0;
+		margin-inline: 0 .5rem;
+
+		:deep(.progress-bar) {
+			flex: 1 1 auto;
+			min-inline-size: 0;
+			margin-block: 0;
+			margin-inline: 0;
+		}
+
+		.task-progress-value {
+			flex: 0 0 auto;
+			min-inline-size: 4ch;
+			margin-inline-start: .35rem;
+			color: var(--grey-500);
+			font-size: .85rem;
+			font-variant-numeric: tabular-nums;
+			text-align: end;
+		}
+
+		@media screen and (max-width: $tablet) {
+			flex: 1 1 100%;
+			inline-size: 100%;
+			order: 1;
+			margin-block: .5rem 0;
+			margin-inline: 0;
+
+			:deep(.progress-bar) {
+				order: 0;
+			}
+		}
 	}
 
 	.dueDate {

@@ -225,6 +225,8 @@ const props = withDefaults(defineProps<{
 	enableMentions?: boolean,
 	projectId?: number,
 	storageKey?: string,
+	savedVersion?: number,
+	syncDiscardToModel?: boolean,
 }>(), {
 	uploadCallback: undefined,
 	isEditEnabled: true,
@@ -236,6 +238,8 @@ const props = withDefaults(defineProps<{
 	enableMentions: false,
 	projectId: 0,
 	storageKey: '',
+	savedVersion: 0,
+	syncDiscardToModel: false,
 })
 
 const emit = defineEmits(['save'])
@@ -289,6 +293,26 @@ watch(
 		}
 	},
 )
+
+// A parent-driven save (e.g. the task detail page's save button) persists the
+// current content from outside the editor: accept it as the new baseline and
+// leave edit mode.
+watch(() => props.savedVersion, () => {
+	if (!editor.value) {
+		return
+	}
+
+	lastSavedState = editor.value.getHTML()
+	contentHasChanged.value = false
+
+	if (props.storageKey) {
+		clearEditorDraft(props.storageKey)
+	}
+
+	if (isEditing.value && !isEditorContentEmpty(lastSavedState)) {
+		internalMode.value = 'preview'
+	}
+})
 
 const extensions: Extensions = createEditorExtensions({
 	t,
@@ -430,6 +454,11 @@ function exitEditMode() {
 		...defaultSetContentOptions,
 		emitUpdate: false,
 	}).run()
+
+	// Keep the v-model in sync so parent drafts do not keep the discarded text.
+	if (props.syncDiscardToModel && modelValue.value !== lastSavedState) {
+		modelValue.value = lastSavedState
+	}
 
 	// Clear draft from localStorage when discarding changes
 	if (props.storageKey) {
@@ -657,6 +686,8 @@ onBeforeUnmount(() => {
 })
 
 function setModeAndValue(value: string) {
+	lastSavedState = value
+	contentHasChanged.value = false
 	internalMode.value = isEditorContentEmpty(value) ? 'edit' : 'preview'
 	editor.value?.chain().setMeta('preventAutolink', true).setContent(parseEditorHTML(editor.value, value), {
 		...defaultSetContentOptions,

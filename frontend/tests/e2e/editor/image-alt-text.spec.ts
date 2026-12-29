@@ -66,10 +66,10 @@ test.describe('Editor image alt text', () => {
 
 		await expect(editor.locator('img[alt="A helpful description"]')).toBeVisible()
 
-		const saveButton = page.locator('[data-cy="saveEditor"]').filter({hasText: 'Save'})
+		const saveButton = page.locator('[data-cy="saveTask"]')
 		await expect(saveButton).toBeVisible()
 		await saveButton.click()
-		await expect(description.locator('h2 span.is-small.has-text-success')).toContainText('Saved!')
+		await expect(page.locator('.global-notification')).toContainText('Success')
 
 		// The alt text must survive a round-trip through the backend.
 		await page.reload()

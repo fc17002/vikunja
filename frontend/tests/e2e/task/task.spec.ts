@@ -348,14 +348,15 @@ test.describe('Task', () => {
 			await expect(editor).toBeVisible()
 			await editor.fill('New Description')
 
-			const saveButton = page.locator('[data-cy="saveEditor"]').filter({hasText: 'Save'})
+			const saveButton = page.locator('[data-cy="saveTask"]')
 			await expect(saveButton).toBeVisible()
 			await saveButton.click()
 
-			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
+			await expect(page.locator('.global-notification')).toContainText('Success', {timeout: 4000})
+			await expect(page.locator('.task-view .details.content.description')).toContainText('New Description')
 		})
 
-		test('autosaves the description when leaving the task view', async ({authenticatedPage: page}) => {
+		test('does not save the description when leaving the task view without clicking save', async ({authenticatedPage: page}) => {
 			await TaskFactory.create(1, {
 				id: 1,
 				project_id: projects[0].id,
@@ -367,10 +368,12 @@ test.describe('Task', () => {
 			await page.locator('.task-view .details.content.description .tiptap button.done-edit', {timeout: 30_000}).click()
 			await page.locator('.task-view .details.content.description .tiptap__editor .tiptap.ProseMirror').fill('New Description')
 
+			// No auto-save: leaving without clicking save drops the draft.
 			await page.locator('.task-view nav.subtitle a').first().click()
 
 			await page.goto('/tasks/1')
-			await expect(page.locator('.task-view .details.content.description')).toContainText('New Description')
+			await expect(page.locator('.task-view .details.content.description')).toContainText('Old Description')
+			await expect(page.locator('.task-view .details.content.description')).not.toContainText('New Description')
 		})
 
 		test('Shows an empty editor when the description of a task is empty', async ({authenticatedPage: page}) => {
@@ -468,11 +471,12 @@ test.describe('Task', () => {
 			await page.goto(`/tasks/${task.id}`)
 			const heading = page.locator('.task-view h1[contenteditable]')
 			await expect(heading).toContainText('Before rename')
+			await heading.fill('After rename')
+			await heading.press('Enter')
 			const renamed = page.waitForResponse(r =>
 				new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 			)
-			await heading.fill('After rename')
-			await heading.press('Enter')
+			await page.locator('[data-cy="saveTask"]').click()
 			expect((await renamed).ok()).toBeTruthy()
 
 			// Client-side navigation only: the cached list and board must already carry the new title.
@@ -687,6 +691,7 @@ test.describe('Task', () => {
 				r.url().includes(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 			)
 			await page.locator('.task-view .property-priority').locator('.select select').selectOption('Urgent')
+			await page.locator('[data-cy="saveTask"]').click()
 			await saved
 
 			const resp = await apiContext.get(`tasks/${task.id}`, {
@@ -1106,8 +1111,9 @@ test.describe('Task', () => {
 			await page.keyboard.press('Enter')
 
 			await expect(popup).not.toBeVisible()
-			await expect(page.locator('.global-notification')).toContainText('Success')
 			await expect(showButton).not.toContainText('Not set')
+			await page.locator('[data-cy="saveTask"]').click()
+			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
 		test('Saves a typed due date time immediately when confirming', async ({authenticatedPage: page}) => {
@@ -1125,9 +1131,12 @@ test.describe('Task', () => {
 			await popup.getByRole('textbox', {name: 'Hours', exact: true}).fill('09')
 			await popup.getByRole('textbox', {name: 'Minutes', exact: true}).fill('37')
 
+			await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
+			await expect(popup).not.toBeVisible()
+
 			const [response] = await Promise.all([
 				page.waitForResponse(r => r.url().endsWith(`/tasks/${tasks[0].id}`) && r.request().method() === 'PATCH', {timeout: 5000}),
-				popup.getByRole('button', {name: 'Confirm', exact: true}).click(),
+				page.locator('[data-cy="saveTask"]').click(),
 			])
 			expect(response.ok()).toBeTruthy()
 			const saved = await response.json()
@@ -1136,7 +1145,6 @@ test.describe('Task', () => {
 				return {hours: date.getHours() % 12, minutes: date.getMinutes()}
 			}, saved.due_date)
 			expect(time).toEqual({hours: 9, minutes: 37})
-			await expect(popup).not.toBeVisible()
 
 			await page.clock.resume()
 			await page.reload()
@@ -1156,6 +1164,7 @@ test.describe('Task', () => {
 				await input.fill(value)
 				await input.press('Enter')
 				await expect(popup).not.toBeVisible()
+				await page.locator('[data-cy="saveTask"]').click()
 				await expect(page.locator('.global-notification')).toContainText('Success')
 
 				await page.reload()
@@ -1206,6 +1215,7 @@ test.describe('Task', () => {
 			await confirmButton.click()
 
 			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1236,6 +1246,7 @@ test.describe('Task', () => {
 			today.setSeconds(0)
 			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
 			await expect(page.locator('.task-view .property-due-date').locator('dd')).toContainText(dayjs(today).fromNow())
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1274,6 +1285,7 @@ test.describe('Task', () => {
 
 			await expect(page.locator('.task-view .property-due-date').locator('.datepicker-popup')).not.toBeVisible()
 			await expect(page.locator('.task-view .property-due-date').locator('dd')).toContainText(dayjs(today).fromNow())
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1337,6 +1349,7 @@ test.describe('Task', () => {
 			await openPopup.locator('button').filter({hasText: 'Confirm'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1356,6 +1369,7 @@ test.describe('Task', () => {
 			await expect(popup.locator('button').filter({hasText: 'Confirm'})).toBeInViewport({ratio: 1})
 
 			await popup.locator('button').filter({hasText: 'Confirm'}).click()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1375,6 +1389,7 @@ test.describe('Task', () => {
 			await openPopup.locator('.card-content button').filter({hasText: '1 day before Due Date'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1394,6 +1409,7 @@ test.describe('Task', () => {
 			await openPopup.locator('.card-content').filter({hasText: '1 day before Start Date'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1417,6 +1433,7 @@ test.describe('Task', () => {
 			await openPopup.locator('button').filter({hasText: 'Confirm'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1440,6 +1457,7 @@ test.describe('Task', () => {
 			await openPopup.locator('button').filter({hasText: 'Confirm'}).click()
 
 			await expect(page.locator('.reminder-options-popup.is-open')).not.toBeVisible()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
@@ -1478,10 +1496,14 @@ test.describe('Task', () => {
 			const confirmButton = openPopup.locator('button').filter({hasText: 'Confirm'})
 			await expect(confirmButton).toBeVisible()
 
-			// Now click Confirm — this should trigger the save
+			// Now click Confirm — the reminder only lands in the draft
 			await confirmButton.click()
+			expect(saveRequestFired).toBe(false)
 
+			// Saving the task is what persists it
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
+			expect(saveRequestFired).toBe(true)
 		})
 
 		test('Shows Confirm button for absolute date reminder when task has no due date', async ({authenticatedPage: page}) => {
@@ -1530,6 +1552,7 @@ test.describe('Task', () => {
 
 			await tomorrowShortcut.click()
 			await confirm.click()
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			const stored = await apiContext.get(`tasks/${tasks[0].id}`, {
@@ -1548,6 +1571,7 @@ test.describe('Task', () => {
 			await page.goto(`/tasks/${tasks[0].id}`)
 
 			await page.locator('.task-view .property-priority').locator('.select select').selectOption('Urgent')
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			await expect(page.locator('.task-view .property-priority').locator('.select select')).toHaveValue('4')
@@ -1559,13 +1583,16 @@ test.describe('Task', () => {
 			})
 			await page.goto(`/tasks/${tasks[0].id}`)
 
-			await page.locator('.task-view .property-percent-done').locator('.select select').selectOption('50%')
+			const percentDone = page.locator('.task-view .property-percent-done').locator('input')
+			await percentDone.fill('50')
+			await percentDone.press('Enter')
+			await page.locator('[data-cy="saveTask"]').click()
 			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			await page.waitForTimeout(200)
 
-			await expect(page.locator('.task-view .property-percent-done').locator('.select select')).toBeVisible()
-			await expect(page.locator('.task-view .property-percent-done').locator('.select select')).toHaveValue('0.5')
+			await expect(percentDone).toBeVisible()
+			await expect(percentDone).toHaveValue('50')
 		})
 
 		test('Hides the back button and attachments when printing a task', async ({authenticatedPage: page}) => {
@@ -1835,10 +1862,12 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .checklist-summary')).toContainText('1 of 5 tasks')
 			await page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(2).click()
 
-			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(2)).toBeChecked()
 			await expect(page.locator('.tiptap__editor input[type=checkbox]')).toHaveCount(5)
 			await expect(page.locator('.task-view .checklist-summary')).toContainText('2 of 5 tasks')
+
+			await page.locator('[data-cy="saveTask"]').click()
+			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
 		test('Persists checked checklist items after reload', async ({authenticatedPage: page}) => {
@@ -1859,9 +1888,10 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .checklist-summary')).toContainText('0 of 2 tasks')
 			await page.locator('.tiptap__editor ul > li input[type=checkbox]').first().click()
 
-			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
-
 			await expect(page.locator('.task-view .checklist-summary')).toContainText('1 of 2 tasks')
+
+			await page.locator('[data-cy="saveTask"]').click()
+			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			await page.reload()
 
@@ -1906,13 +1936,15 @@ test.describe('Task', () => {
 			// Toggle only the second checkbox
 			await page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(1).click()
 
-			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
 			await expect(page.locator('.task-view .checklist-summary')).toContainText('1 of 3 tasks')
 
 			// Verify only the second checkbox is checked, not the others
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(0)).not.toBeChecked()
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(1)).toBeChecked()
 			await expect(page.locator('.tiptap__editor ul > li input[type=checkbox]').nth(2)).not.toBeChecked()
+
+			await page.locator('[data-cy="saveTask"]').click()
+			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			// Reload and verify persistence
 			await page.reload()

@@ -43,8 +43,8 @@ test.describe('TipTap Editor Save', () => {
 		await page.keyboard.press('End')
 		await page.keyboard.type('echo updated')
 		const updatedCode = await editor.locator('pre code').first().textContent()
-		await page.getByTestId('saveEditor').filter({hasText: 'Save'}).click()
-		await expect(description.locator('h2 span.is-small.has-text-success')).toContainText('Saved!')
+		await page.locator('[data-cy="saveTask"]').click()
+		await expect(page.locator('.global-notification')).toContainText('Success')
 		await expect(copyButtons).toHaveCount(2)
 		await copyButtons.first().click()
 		await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(updatedCode)
@@ -127,12 +127,10 @@ test.describe('TipTap Editor Save', () => {
 		await editor.fill('Updated description text')
 
 		// Save the description - this triggers the mode transition that could crash
-		const saveButton = page.locator('[data-cy="saveEditor"]').filter({hasText: 'Save'})
-		await expect(saveButton).toBeVisible()
-		await saveButton.click()
+		await page.locator('[data-cy="saveTask"]').click()
 
 		// Wait for save confirmation
-		await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
+		await expect(page.locator('.global-notification')).toContainText('Success')
 
 		// Give time for mode transition and any async errors to surface
 		await page.waitForTimeout(2000)
@@ -203,12 +201,12 @@ test.describe('TipTap Editor Save', () => {
 			await editor.fill(`Cycle ${i + 1} description`)
 
 			// Save
-			const saveButton = page.locator('[data-cy="saveEditor"]').filter({hasText: 'Save'})
+			const saveButton = page.locator('[data-cy="saveTask"]')
 			await expect(saveButton).toBeVisible()
 			await saveButton.click()
 
 			// Wait for save confirmation
-			await expect(page.locator('.task-view .details.content.description h2 span.is-small.has-text-success')).toContainText('Saved!')
+			await expect(page.locator('.global-notification')).toContainText('Success')
 
 			// Give time for mode transition
 			await page.waitForTimeout(2000)

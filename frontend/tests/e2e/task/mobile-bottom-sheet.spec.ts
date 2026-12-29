@@ -57,6 +57,7 @@ test.describe('Mobile bottom sheet', () => {
 		await panel.locator(`.calendar-month__day[data-date="${tomorrow}"]`).click()
 
 		await closeViaScrim(page)
+		await page.locator('[data-cy="saveTask"]').click()
 		await expect(page.locator('.global-notification')).toContainText('Success')
 
 		const response = await apiContext.get(`tasks/${TASK_ID}`, {

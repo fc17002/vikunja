@@ -22,10 +22,11 @@ test.describe('Task recurrence', () => {
 
 		await page.locator('.task-view .property-repeat .property-value-button').click()
 
+		await page.getByRole('button', {name: 'Every Day'}).click()
 		const save = page.waitForResponse(r =>
 			new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
 		)
-		await page.getByRole('button', {name: 'Every Day'}).click()
+		await page.locator('[data-cy="saveTask"]').click()
 		expect((await save).ok()).toBeTruthy()
 		const response = await apiContext.get(`/api/v2/tasks/${task.id}`, {headers: {Authorization: `Bearer ${userToken}`}})
 		expect((await response.json()).repeat_after).toBe(86400)

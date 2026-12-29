@@ -185,8 +185,13 @@ describe('TaskDetailView draft', () => {
 
 		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.9)
 		await flushPromises()
+		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
+
+		await wrapper.get('.save-task').trigger('click')
+		await flushPromises()
 
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+		expect(sdk.patchTasksRead.mock.calls[0]![0].body).toContainEqual({op: 'add', path: '/percent_done', value: 0.9})
 		expect(wrapper.findAllComponents(Datepicker)[0]?.props('modelValue')).toEqual(new Date('2024-03-03T10:00:00Z'))
 	})
 })
@@ -354,13 +359,14 @@ describe('TaskDetailView property sidebar', () => {
 		expect(wrapper.findComponent(RelatedTasks).exists()).toBe(true)
 
 		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.9)
+		await wrapper.get('.save-task').trigger('click')
 		await flushPromises()
 
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
 		expect(wrapper.findComponent(RelatedTasks).exists()).toBe(true)
 	})
 
-	it('saves the color once it is picked, not while it is dragged', async () => {
+	it('saves the picked color only when the save button is clicked', async () => {
 		serve()
 		const wrapper = await mountDetail()
 		const picker = wrapper.findComponent(ColorPicker)
@@ -370,9 +376,10 @@ describe('TaskDetailView property sidebar', () => {
 		await flushPromises()
 		expect(sdk.patchTasksRead).not.toHaveBeenCalled()
 
-		picker.vm.$emit('change', '#000022')
+		await wrapper.get('.save-task').trigger('click')
 		await flushPromises()
 		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+		expect(sdk.patchTasksRead.mock.calls[0]![0].body).toContainEqual({op: 'add', path: '/hex_color', value: '000022'})
 	})
 
 	it('shows every property row to users who can edit the task', async () => {

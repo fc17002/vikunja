@@ -52,6 +52,7 @@
 						:task="task"
 						:can-write="canWrite"
 						:has-close="isModal"
+						@update:title="setTitle"
 						@close="$emit('close')"
 					/>
 					<nav
@@ -97,7 +98,20 @@
 						<Description
 							:model-value="task"
 							:can-write="canWrite"
+							:saved-version="saveVersion"
+							@update:description="setDescription"
 						/>
+						<XButton
+							v-if="canWrite"
+							v-cy="'saveTask'"
+							class="mbs-4 save-task d-print-none"
+							variant="secondary"
+							:shadow="false"
+							:loading="savingTask"
+							@click="saveTask()"
+						>
+							{{ $t('misc.save') }}
+						</XButton>
 					</div>
 
 					<!-- Reactions -->
@@ -343,7 +357,6 @@
 							<PrioritySelect
 								v-model="task.priority"
 								:disabled="!canWrite"
-								@update:modelValue="setPriority"
 							/>
 						</TaskPropertyRow>
 
@@ -357,7 +370,6 @@
 							<PercentDoneSelect
 								v-model="task.percent_done"
 								:disabled="!canWrite"
-								@update:modelValue="setPercentDone"
 							/>
 						</TaskPropertyRow>
 
@@ -368,7 +380,7 @@
 							:is-set="isSet.dueDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeDueDate')"
-							@remove="task.due_date = ''; saveTask()"
+							@remove="task.due_date = ''"
 						>
 							<Datepicker
 								ref="dueDatePicker"
@@ -378,7 +390,6 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.dueDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
 							/>
 						</TaskPropertyRow>
 
@@ -389,7 +400,7 @@
 							:is-set="isSet.startDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeStartDate')"
-							@remove="task.start_date = ''; saveTask()"
+							@remove="task.start_date = ''"
 						>
 							<Datepicker
 								v-model="startDateInput"
@@ -398,7 +409,6 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.startDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
 							/>
 						</TaskPropertyRow>
 
@@ -409,7 +419,7 @@
 							:is-set="isSet.endDate"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeEndDate')"
-							@remove="task.end_date = ''; saveTask()"
+							@remove="task.end_date = ''"
 						>
 							<Datepicker
 								v-model="endDateInput"
@@ -418,7 +428,6 @@
 								:empty-label="$t('misc.notSet')"
 								:title="$t('task.detail.properties.endDate')"
 								:disabled="taskBusy || !canWrite"
-								@closeOnChange="saveTask()"
 							/>
 						</TaskPropertyRow>
 
@@ -434,7 +443,6 @@
 								v-model="task.reminders"
 								:default-relative-to="remindersDefaultRelativeTo"
 								:disabled="!canWrite"
-								@update:modelValue="saveTask()"
 							/>
 						</TaskPropertyRow>
 
@@ -471,7 +479,7 @@
 								>
 									<RepeatAfter
 										:model-value="task"
-										@update:modelValue="saveTask($event)"
+										@update:modelValue="setRepeat"
 									/>
 								</div>
 							</template>
@@ -484,14 +492,13 @@
 							:is-set="isSet.color"
 							:can-write="canWrite"
 							:remove-label="$t('task.detail.removeColor')"
-							@remove="taskColor = ''; saveTask()"
+							@remove="task.hex_color = ''"
 						>
 							<ColorPicker
 								v-if="canWrite"
 								:ref="e => setFieldRef('color', e)"
 								v-model="taskColor"
 								:resettable="false"
-								@change="saveTask()"
 							/>
 							<ColorBubble
 								v-else
@@ -529,6 +536,7 @@ import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
+import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {createTaskDraft, mergeTask, parseRepeatAfter, shouldInitEndDateFromDueDate} from '@/helpers/task'
 
 import type {Task as ITask} from '@/client/generated'
@@ -649,26 +657,37 @@ const taskQuery = useTask(
 )
 const task = ref(createTaskDraft())
 
-// Only fields edited here stay local; the rest follows the cache.
+function sameTimestamp(a: string | undefined, b: string | undefined) {
+	return (parseDateOrNull(a)?.getTime() ?? null) === (parseDateOrNull(b)?.getTime() ?? null)
+}
+
+function sameColor(a: string | undefined, b: string | undefined) {
+	return colorFromHex(a ?? '').toLowerCase() === colorFromHex(b ?? '').toLowerCase()
+}
+
+// Every field edited on this page lives in the local draft until the save button is clicked.
+// A server refresh only replaces fields the draft has not changed yet.
 function followServerFields(loaded: ITask, previous: ITask) {
-	const {priority, percent_done, due_date, start_date, end_date, reminders, repeat_after, repeat_mode} = task.value
+	const local = task.value
 	const draft = createTaskDraft(klona(loaded))
 	task.value = {
 		...draft,
-		priority,
-		percent_done,
-		due_date: due_date === previous.due_date ? loaded.due_date : due_date,
-		start_date: start_date === previous.start_date ? loaded.start_date : start_date,
-		end_date: end_date === previous.end_date ? loaded.end_date : end_date,
-		reminders: isEqual(reminders, previous.reminders) ? draft.reminders : reminders,
-		repeat_after,
-		repeat_mode,
+		title: local.title === previous.title ? draft.title : local.title,
+		description: local.description === previous.description ? draft.description : local.description,
+		priority: local.priority === previous.priority ? draft.priority : local.priority,
+		percent_done: local.percent_done === previous.percent_done ? draft.percent_done : local.percent_done,
+		due_date: sameTimestamp(local.due_date, previous.due_date) ? draft.due_date : local.due_date,
+		start_date: sameTimestamp(local.start_date, previous.start_date) ? draft.start_date : local.start_date,
+		end_date: sameTimestamp(local.end_date, previous.end_date) ? draft.end_date : local.end_date,
+		reminders: isEqual(local.reminders, previous.reminders) ? draft.reminders : local.reminders,
+		repeat_after: local.repeat_after === previous.repeat_after ? draft.repeat_after : local.repeat_after,
+		repeat_mode: local.repeat_mode === previous.repeat_mode ? draft.repeat_mode : local.repeat_mode,
+		hex_color: sameColor(local.hex_color, previous.hex_color) ? draft.hex_color : local.hex_color,
 	}
 }
 
 function seedTask(loaded: ITask) {
 	task.value = createTaskDraft(klona(loaded))
-	taskColor.value = task.value.hex_color ?? ''
 }
 
 function dateInput(field: 'due_date' | 'start_date' | 'end_date') {
@@ -755,13 +774,12 @@ onBeforeRouteLeave(async () => {
 	}
 })
 
-// We doubled the task color property here because verte does not have a real change property, leading
-// to the color property change being triggered when the # is removed from it, leading to an update,
-// which leads in turn to a change... This creates an infinite loop in which the task is updated, changed,
-// updated, changed, updated and so on.
-// To prevent this, we put the task color property in a separate value which is set to the task color
-// when it is saved and loaded.
-const taskColor = ref('')
+const taskColor = computed({
+	get: () => task.value.hex_color ?? '',
+	set: (value: string) => {
+		task.value.hex_color = value
+	},
+})
 
 // Used to avoid flashing of empty elements if the task content is not yet loaded.
 const visible = ref(false)
@@ -866,6 +884,37 @@ onMounted(async () => {
 })
 
 const taskBusy = useDelayedLoading(() => taskQuery.isFetching.value || taskMutating.value)
+
+const savingTask = ref(false)
+const saveVersion = ref(0)
+
+const hasUnsavedChanges = computed(() => {
+	const saved = taskQuery.task.value
+	if (!saved) {
+		return false
+	}
+
+	const draft = task.value
+	return (draft.title ?? '').trim() !== (saved.title ?? '').trim()
+		|| (draft.description ?? '') !== (saved.description ?? '')
+		|| (draft.priority ?? 0) !== (saved.priority ?? 0)
+		|| (draft.percent_done ?? 0) !== (saved.percent_done ?? 0)
+		|| !sameTimestamp(draft.due_date, saved.due_date)
+		|| !sameTimestamp(draft.start_date, saved.start_date)
+		|| !sameTimestamp(draft.end_date, saved.end_date)
+		|| !isEqual(draft.reminders ?? [], saved.reminders ?? [])
+		|| (draft.repeat_after ?? 0) !== (saved.repeat_after ?? 0)
+		|| (draft.repeat_mode ?? 0) !== (saved.repeat_mode ?? 0)
+		|| !sameColor(draft.hex_color, saved.hex_color)
+})
+
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+	if (!hasUnsavedChanges.value) {
+		return
+	}
+	event.preventDefault()
+	event.returnValue = ''
+}
 
 
 type FieldType =
@@ -1043,8 +1092,14 @@ function handleFieldShortcut(event: KeyboardEvent) {
 	}
 }
 
-onMounted(() => document.addEventListener('keydown', handleFieldShortcut))
-onBeforeUnmount(() => document.removeEventListener('keydown', handleFieldShortcut))
+onMounted(() => {
+	document.addEventListener('keydown', handleFieldShortcut)
+	window.addEventListener('beforeunload', handleBeforeUnload)
+})
+onBeforeUnmount(() => {
+	document.removeEventListener('keydown', handleFieldShortcut)
+	window.removeEventListener('beforeunload', handleBeforeUnload)
+})
 
 function openAttachments() {
 	activeSections.attachments = true
@@ -1057,27 +1112,46 @@ function openAttachments() {
 	})
 }
 
-async function saveTask(currentTask: ITask | null = null) {
-	if (currentTask === null) {
-		currentTask = klona(task.value)
-	}
-
-	if (!canWrite.value) {
+async function saveTask() {
+	if (!canWrite.value || savingTask.value) {
 		return
 	}
 
-	currentTask.hex_color = taskColor.value
+	// Fields that commit on blur (the title heading, the progress input) are flushed first.
+	const active = document.activeElement
+	if (
+		active instanceof HTMLElement
+		&& taskViewContainer.value?.contains(active)
+		&& active.matches('input, textarea, select, [contenteditable="true"]')
+	) {
+		active.blur()
+	}
+
+	if ((task.value.title ?? '').trim() === '') {
+		error({message: t('task.detail.titleRequired')})
+		return
+	}
 
 	const saved = taskQuery.task.value
-	if (saved && shouldInitEndDateFromDueDate(currentTask, saved)) {
+	if (!saved || !hasUnsavedChanges.value) {
+		return
+	}
+
+	const currentTask = klona(task.value)
+	if (shouldInitEndDateFromDueDate(currentTask, saved)) {
 		currentTask.end_date = currentTask.due_date
 	}
 
-	// Heading and Description save these themselves; resending them would revert an in-flight edit.
-	const {title, description, ...body} = currentTask
-	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...body, id: currentTask.id!})))
-	revealSectionsWithData()
-	success({message: t('task.detail.updateSuccess')})
+	savingTask.value = true
+	try {
+		const updated = await updateTask.mutateAsync({...currentTask, id: currentTask.id!})
+		seedTask(mergeTask(task.value, updated))
+		saveVersion.value++
+		revealSectionsWithData()
+		success({message: t('task.detail.updateSuccess')})
+	} finally {
+		savingTask.value = false
+	}
 }
 
 useTaskDetailShortcuts({
@@ -1144,11 +1218,19 @@ async function changeProject(project: ProjectResponse | null) {
 	if (project === null) {
 		return
 	}
-	await saveTask({
-		...task.value,
+
+	const saved = taskQuery.task.value
+	if (!saved) {
+		return
+	}
+
+	await updateTask.mutateAsync({
+		...createTaskDraft(klona(saved)),
+		id: saved.id!,
 		project_id: project.id,
 	})
 	baseStore.setCurrentProject(project)
+	success({message: t('task.detail.updateSuccess')})
 }
 
 function toggleSubscription(subscribed: boolean) {
@@ -1171,28 +1253,26 @@ async function duplicateCurrentTask() {
 	}
 }
 
-async function setPriority(priority: number) {
-	const newTask: ITask = {
-		...task.value,
-		priority,
-	}
-
-	return saveTask(newTask)
+function setTitle(title: string) {
+	task.value.title = title
 }
 
-async function setPercentDone(percentDone: number) {
-	const newTask: ITask = {
-		...task.value,
-		percent_done: percentDone,
-	}
-
-	return saveTask(newTask)
+function setDescription(description: string) {
+	task.value.description = description
 }
 
-async function removeRepeatAfter() {
+function setRepeat(updated: ITask | undefined) {
+	if (!updated) {
+		return
+	}
+
+	task.value.repeat_after = updated.repeat_after ?? 0
+	task.value.repeat_mode = updated.repeat_mode ?? 0
+}
+
+function removeRepeatAfter() {
 	task.value.repeat_after = 0
 	task.value.repeat_mode = TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT
-	await saveTask()
 }
 
 function setRelatedTasksActive() {

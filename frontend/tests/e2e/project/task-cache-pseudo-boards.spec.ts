@@ -33,6 +33,7 @@ for (const scope of ['favorites', 'saved filter']) {
 		const heading = page.locator('.task-view h1[contenteditable]')
 		await heading.fill('After edit')
 		await heading.press('Enter')
+		await page.locator('[data-cy="saveTask"]').click()
 		await expect.poll(async () => {
 			const response = await apiContext.get(`/api/v2/tasks/${task.id}`, {headers})
 			return (await response.json()).title

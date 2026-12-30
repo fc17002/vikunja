@@ -735,6 +735,11 @@
 			"belongsToProject": "该任务属于项目'{project}'",
 			"back": "返回到项目",
 			"due": "截止至 {at}",
+			"properties": {
+				"dueDate": "截止日期",
+				"startDate": "开始日期",
+				"endDate": "结束日期"
+			},
 			"actions": {
 				"moveProject": "移动",
 				"delete": "删除"

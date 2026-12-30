@@ -158,6 +158,18 @@ describe('KanbanCard', () => {
 		expect(wrapper.emitted('taskCompletedRecurring')).toHaveLength(1)
 	})
 
+	it('shows the progress percentage on a task that is not done', () => {
+		const wrapper = mountCard({...recurringTask, percent_done: 0.45})
+
+		expect(wrapper.get('.task-progress-value').text()).toBe('45%')
+	})
+
+	it('hides the progress on a done task', () => {
+		const wrapper = mountCard({...recurringTask, percent_done: 1, done: true})
+
+		expect(wrapper.find('.task-progress').exists()).toBe(false)
+	})
+
 	it('does not load the cover while the card is off screen', async () => {
 		const wrapper = mountCard(taskWithCover)
 		await scrollCard(false)

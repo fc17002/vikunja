@@ -73,11 +73,13 @@
 				{{ projectTitle }}
 			</span>
 
-			<ProgressBar
-				v-if="task.percent_done > 0"
+			<div
+				v-if="!task.done && task.percent_done > 0"
 				class="task-progress"
-				:value="task.percent_done * 100"
-			/>
+			>
+				<ProgressBar :value="task.percent_done * 100" />
+				<span class="task-progress-value">{{ progressPercent }}%</span>
+			</div>
 			<div class="footer">
 				<Labels :labels="task.labels" />
 				<PriorityLabel
@@ -196,6 +198,8 @@ const projectTitle = computed(() => {
 })
 
 const showTaskPosition = computed(() => window.DEBUG_TASK_POSITION)
+
+const progressPercent = computed(() => Math.round((props.task.percent_done ?? 0) * 100))
 
 const {now} = useGlobalNow()
 const isOverdue = computed(() => (
@@ -499,9 +503,36 @@ $task-background: var(--white);
 }
 
 .task-progress {
-	margin: 8px 0 0;
-	inline-size: 100%;
-	block-size: 0.5rem;
+	display: flex;
+	align-items: center;
+	gap: .35rem;
+	margin-block-start: .5rem;
+
+	:deep(.progress-bar) {
+		flex: 1 1 auto;
+		min-inline-size: 0;
+		inline-size: auto;
+		block-size: 0.5rem;
+		margin: 0;
+	}
+
+	.task-progress-value {
+		flex: 0 0 auto;
+		min-inline-size: 4ch;
+		color: inherit;
+		opacity: .75;
+		font-size: .8rem;
+		font-variant-numeric: tabular-nums;
+		text-align: end;
+	}
+
+	@media screen and (max-width: $tablet) {
+		:deep(.progress-bar) {
+			order: 0;
+			margin: 0;
+			inline-size: auto;
+		}
+	}
 }
 
 :deep(.comment-count) {
